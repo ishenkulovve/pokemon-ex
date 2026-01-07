@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			body {
+				width: 300px;
+				padding: 15px;
+				font-family: Arial, sans-serif;
+			}
+
+			.header {
+				text-align: center;
+				margin-bottom: 20px;
+				color: #333;
+			}
+
+			.controls {
+				margin-bottom: 20px;
+			}
+
+			.button {
+				width: 100%;
+				padding: 10px;
+				margin: 5px 0;
+				border: none;
+				border-radius: 5px;
+				cursor: pointer;
+				font-size: 14px;
+			}
+
+			.start-btn {
+				background-color: #4caf50;
+				color: white;
+			}
+
+			.stop-btn {
+				background-color: #f44336;
+				color: white;
+			}
+
+			.settings {
+				border-top: 1px solid #ccc;
+				padding-top: 15px;
+			}
+
+			.setting-row {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				margin: 10px 0;
+			}
+
+			.setting-label {
+				font-size: 14px;
+				color: #555;
+			}
+
+			input[type='number'] {
+				width: 60px;
+				padding: 5px;
+				border: 1px solid #ccc;
+				border-radius: 3px;
+			}
+
+			input[type='checkbox'] {
+				transform: scale(1.2);
+			}
+
+			.status {
+				padding: 10px;
+				margin: 10px 0;
+				border-radius: 5px;
+				text-align: center;
+				font-weight: bold;
+			}
+
+			.status.running {
+				background-color: #dff0d8;
+				color: #3c763d;
+				border: 1px solid #d6e9c6;
+			}
+
+			.tabs {
+				display: flex;
+				margin-top: 10px;
+				border-bottom: 1px solid #ccc;
+			}
+
+			.tab-button {
+				flex: 1;
+				padding: 8px;
+				border: none;
+				background: transparent;
+				cursor: pointer;
+				border-bottom: 2px solid transparent;
+			}
+
+			.tab-button.active {
+				border-bottom-color: #4caf50;
+				color: #4caf50;
+			}
+
+			.tab-content {
+				display: none;
+			}
+
+			.tab-content.active {
+				display: block;
+			}
+
+			.stats-table {
+				width: 100%;
+				border-collapse: collapse;
+				margin: 10px 0;
+				font-size: 12px;
+			}
+
+			.stats-table th,
+			.stats-table td {
+				padding: 5px;
+				text-align: left;
+				border-bottom: 1px solid #ddd;
+			}
+
+			.stats-table th {
+				background-color: #f5f5f5;
+				font-weight: bold;
+			}
+
+			.stats-counter {
+				background-color: #e8f5e8;
+				padding: 10px;
+				border-radius: 5px;
+				margin: 5px 0;
+				text-align: center;
+			}
+
+			.reset-btn {
+				background-color: #ff9800;
+				color: white;
+			}
+
+			.small-btn {
+				padding: 5px 10px;
+				font-size: 12px;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="header">
+			<h3>🔥 Pokemon Auto Bot</h3>
+			<div class="tabs">
+				<button class="tab-button active" data-tab="main">Управление</button>
+				<button class="tab-button" data-tab="stats">Статистика</button>
+			</div>
+		</div>
+
+		<div id="status" class="status stopped">Остановлен</div>
+
+		<div id="mainTab" class="tab-content active">
+			<div class="controls">
+				<button id="startBtn" class="button start-btn">Запустить бота</button>
+				<button id="stopBtn" class="button stop-btn">Остановить бота</button>
+				<button
+					id="startPumpBtn"
+					class="button"
+					style="background-color: #9c27b0; color: white"
+				>
+					🎯 Начать качать
+				</button>
+				<button
+					id="enableAutoAttack"
+					class="button"
+					style="background-color: #ff9800; color: white; display: none"
+				>
+					🌟 Включить автоатаку
+				</button>
+				<h4>⚙️ Настройки</h4>
+
+				<div class="setting-row">
+					<span class="setting-label">Минимум PP для похода в центр:</span>
+					<input type="number" id="minPP" value="2" min="1" max="20" />
+				</div>
+
+				<div class="setting-row">
+					<span class="setting-label">Минимум HP % для похода в центр:</span>
+					<input type="number" id="minHP" value="20" min="1" max="90" />
+				</div>
+
+				<div class="setting-row">
+					<span class="setting-label">Автоатака:</span>
+					<input type="checkbox" id="autoAttack" checked />
+				</div>
+
+				<div class="setting-row">
+					<span class="setting-label">Режим диких покемонов:</span>
+					<input type="checkbox" id="wildPokemonMode" checked />
+				</div>
+
+				<div class="setting-row">
+					<span class="setting-label">Автолечение:</span>
+					<input type="checkbox" id="healingEnabled" checked />
+				</div>
+
+				<div class="setting-row">
+					<span class="setting-label">Имя покемона для прокачки:</span>
+					<input
+						type="text"
+						id="pumpPokemonName"
+						placeholder="Например: Пилцер"
+						style="
+							width: 120px;
+							padding: 5px;
+							border: 1px solid #ccc;
+							border-radius: 3px;
+						"
+					/>
+				</div>
+
+				<button
+					id="saveSettings"
+					class="button"
+					style="background-color: #2196f3; color: white"
+				>
+					💾 Сохранить настройки
+				</button>
+
+				<h4 style="margin-top: 20px">🎯 Навигация</h4>
+				<div class="setting-row">
+					<select
+						id="destinationSelect"
+						style="
+							width: 100%;
+							padding: 8px;
+							border-radius: 5px;
+							border: 1px solid #ccc;
+						"
+					>
+						<option value="">Выберите локацию...</option>
+						<option value="Монстроцентр">🏥 Ближайший Монстроцентр</option>
+						<optgroup label="Голденрод и окрестности">
+							<option value="Площадь Голденрода">🏙️ Площадь Голденрода</option>
+							<option value="Академия Тренеров">🎓 Академия Тренеров</option>
+							<option value="Тренировочная зона">⚔️ Тренировочная зона</option>
+							<option value="Старый район">🏘️ Старый район</option>
+							<option value="Новый район">🏢 Новый район</option>
+						</optgroup>
+						<optgroup label="Путь к Оливину">
+							<option value="Дорога №2">🛣️ Дорога №2</option>
+							<option value="Мост">🌉 Мост</option>
+							<option value="Оливин">⚓ Оливин</option>
+							<option value="Пляж">🏖️ Пляж</option>
+							<option value="Причал">🚢 Причал</option>
+						</optgroup>
+						<optgroup label="Путь к Вархоллу">
+							<option value="Дорога №4">🛣️ Дорога №4</option>
+							<option value="Вархолл">🏰 Вархолл</option>
+						</optgroup>
+						<optgroup label="Путь к Олстону">
+							<option value="Дорога №1">🛣️ Дорога №1</option>
+							<option value="Горный перевал">⛰️ Горный перевал</option>
+							<option value="Олстон">🌲 Олстон</option>
+							<option value="Заросшая тропа">🌿 Заросшая тропа</option>
+							<option value="Глухой колючий лес">🌳 Глухой колючий лес</option>
+							<option value="Подлесок">🍃 Подлесок</option>
+							<option value="Небольшое озеро">💧 Небольшое озеро</option>
+							<option value="Безлюдная дорога">🛣️ Безлюдная дорога</option>
+							<option value="Скалы">🧗 Скалы</option>
+						</optgroup>
+						<optgroup label="Путь к Флауренции">
+							<option value="Дорога №3">🛣️ Дорога №3</option>
+							<option value="Флауренция">🌸 Флауренция</option>
+							<option value="Дорога №8">🛣️ Дорога №8</option>
+							<option value="Ферма">🚜 Ферма</option>
+							<option value="Пасека">🐝 Пасека</option>
+						</optgroup>
+						<optgroup label="Леса">
+							<option value="Лес вокруг воздушного стадиона">
+								🏟️ Лес стадиона
+							</option>
+							<option value="Лиственный подлесок">
+								🍂 Лиственный подлесок
+							</option>
+						</optgroup>
+						<optgroup label="Остров Селен">
+							<option value="Остарон">🏝️ Остарон</option>
+							<option value="Маршрут 4">🛣️ Маршрут 4</option>
+							<option value="Маршрут 5">🛣️ Маршрут 5</option>
+							<option value="Маршрут 8">🛣️ Маршрут 8</option>
+							<option value="Маршрут 14">🛣️ Маршрут 14</option>
+							<option value="Маршрут 15">🛣️ Маршрут 15</option>
+							<option value="Маршрут 16">🛣️ Маршрут 16</option>
+							<option value="Пастбище">🌾 Пастбище</option>
+							<option value="Эстайр сити">🏙️ Эстайр сити</option>
+							<option value="Старая дорога">🛤️ Старая дорога</option>
+							<option value="Полигон D">⚔️ Полигон D</option>
+							<option value="Восточный тракт">🛣️ Восточный тракт</option>
+							<option value="Лазурная заводь">🌊 Лазурная заводь</option>
+						</optgroup>
+					</select>
+				</div>
+				<button
+					id="goBtn"
+					class="button"
+					style="background-color: #9c27b0; color: white"
+				>
+					🚀 Идти на локацию
+				</button>
+			</div>
+
+			<div
+				style="margin-top: 20px; padding-top: 15px; border-top: 1px solid #ccc"
+			>
+				<h4>ℹ️ Информация</h4>
+				<small style="color: #666">
+					<strong>Обычный режим:</strong> Бот автоматически атакует диких
+					покемонов первой атакой и идет лечиться когда заканчиваются PP.<br /><br />
+					<strong>Режим прокачки:</strong> Бот использует "Танец дождя" (для
+					изменения погоды), затем "Замедленную бомбу", выбирает указанного
+					покемона для замены и передает ему опыт за победу. Минимум PP
+					учитывает обе атаки - при нехватке любой из них бот идет лечиться.
+				</small>
+			</div>
+		</div>
+
+		<div id="statsTab" class="tab-content">
+			<div class="stats-counters">
+				<div class="stats-counter">
+					<strong>🔥 Боев проведено:</strong> <span id="battlesCount">0</span>
+				</div>
+				<div class="stats-counter">
+					<strong>🏆 Побед:</strong> <span id="winsCount">0</span>
+				</div>
+				<div class="stats-counter">
+					<strong>💰 Кредитов получено:</strong>
+					<span id="creditsCount">0</span>
+				</div>
+			</div>
+
+			<h4>🌟 Шайни покемоны</h4>
+			<div id="shinyTable"></div>
+
+			<h4>📊 Встречи с покемонами</h4>
+			<div id="pokemonTable"></div>
+
+			<h4>🎒 Полученные предметы</h4>
+			<div id="itemsTable"></div>
+
+			<div style="margin-top: 15px">
+				<button
+					id="refreshStats"
+					class="button small-btn"
+					style="background-color: #4caf50; color: white"
+				>
+					🔄 Обновить
+				</button>
+				<button id="resetStats" class="button small-btn reset-btn">
+					🗑️ Сбросить статистику
+				</button>
+			</div>
+		</div>
+
+		<script src="popup.js"></script>
+	</body>
+</html>

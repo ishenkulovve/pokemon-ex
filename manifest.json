@@ -1,0 +1,21 @@
+{
+	"manifest_version": 3,
+	"name": "Pokemon Auto Battle Extension",
+	"version": "1.0.0",
+	"description": "Автоматизация боев с дикими покемонами",
+	"permissions": ["activeTab", "storage"],
+	"content_scripts": [
+		{
+			"matches": ["https://game.league17.ru/*"],
+			"js": ["content.js"],
+			"run_at": "document_end"
+		}
+	],
+	"background": {
+		"service_worker": "background.js"
+	},
+	"action": {
+		"default_popup": "popup.html",
+		"default_title": "Pokemon Auto Battle"
+	}
+}
