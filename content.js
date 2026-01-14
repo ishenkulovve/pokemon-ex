@@ -9,6 +9,7 @@ class PokemonAutoBot {
 			wildPokemonMode: true,
 			healingEnabled: true,
 			pumpPokemonName: '', // Имя покемона для прокачки
+			spriteReplacement: false, // Замена спрайтов монстров на покемонов
 		};
 
 		this.selectors = {
@@ -64,6 +65,9 @@ class PokemonAutoBot {
 		this.isPumpMode = false; // Режим прокачки покемонов
 		this.pumpPokemonName = ''; // Имя покемона для прокачки
 		this.rainDanceUsed = false; // Флаг использования Танца дождя в текущем бою
+		this.isGrindMode = false; // Режим гринда (селективные атаки)
+		this.grindTargetPokemon = ''; // Имя покемона для специальной атаки
+		this.grindSpecialAttack = ''; // Название специальной атаки
 
 		// Система отслеживания PP атак
 		this.trackedPP = {
@@ -453,6 +457,21 @@ class PokemonAutoBot {
 				// PP мало, завершаем бой обычной атакой
 				console.log('⚔️ Завершаю бой обычной атакой из-за малого PP');
 				this.performAttack();
+			} else if (this.isGrindMode && ppCheck === 'finishBattle') {
+				// PP мало в режиме гринда, завершаем бой запасной атакой
+				console.log(
+					'⚔️ Завершаю бой запасной атакой из-за малого PP (режим гринда)'
+				);
+				this.performStandardAttack();
+			} else if (this.isGrindMode) {
+				// В режиме гринда используем селективную логику
+				this.performGrindAttack();
+			} else if (!this.isPumpMode && ppCheck === 'finishBattle') {
+				// PP мало в обычном режиме, завершаем бой запасной атакой
+				console.log(
+					'⚔️ Завершаю бой запасной атакой из-за малого PP (обычный режим)'
+				);
+				this.performStandardAttack();
 			} else if (!this.isPumpMode) {
 				// Обычный режим
 				this.performAttack();
@@ -951,18 +970,19 @@ class PokemonAutoBot {
 				return 'normalAttack';
 			}
 		} else {
-			// Проверяем PP первой атаки для обычного режима
+			// Проверяем PP первой атаки для обычного режима и гринда
 			if (
 				this.trackedPP.firstAttack !== null &&
 				this.trackedPP.firstAttack <= this.settings.minPP
 			) {
 				console.log(
-					`🏥 PP первой атаки слишком мало (${this.trackedPP.firstAttack}), нужно лечение`
+					`🏥 PP первой атаки слишком мало (${this.trackedPP.firstAttack}), завершаю бой запасной атакой и иду лечиться`
 				);
 				this.needsHealing = true;
 				this.disableWildPokemonMode();
 				this.saveState();
-				return false;
+				// Возвращаем 'finishBattle' чтобы завершить текущий бой запасной атакой
+				return 'finishBattle';
 			}
 		}
 
@@ -1077,22 +1097,80 @@ class PokemonAutoBot {
 			return;
 		}
 
-		// Ищем первую кликабельную атаку
-		const attackButton = movesContainer.querySelector(
+		// Ищем все доступные атаки
+		const attackButtons = movesContainer.querySelectorAll(
 			'.moveBox .divMoveInfo.clickable'
 		);
+
+		if (attackButtons.length === 0) {
+			console.log('⚠️ Нет доступных атак');
+			return;
+		}
+
+		// Пробуем найти атаку с PP > 0
+		let attackButton = null;
+		let attackIndex = -1;
+
+		// Сначала пробуем первую атаку
+		if (attackButtons[0]) {
+			const firstPP = this.getAttackPP(attackButtons[0]);
+			if (firstPP > 0) {
+				attackButton = attackButtons[0];
+				attackIndex = 0;
+			}
+		}
+
+		// Если первая атака недоступна, пробуем вторую
+		if (!attackButton && attackButtons[1]) {
+			const secondPP = this.getAttackPP(attackButtons[1]);
+			if (secondPP > 0) {
+				attackButton = attackButtons[1];
+				attackIndex = 1;
+				console.log('⚠️ Первая атака без PP, использую вторую атаку');
+			}
+		}
+
+		// Если и вторая недоступна, пробуем любую доступную
+		if (!attackButton) {
+			for (let i = 2; i < attackButtons.length; i++) {
+				const pp = this.getAttackPP(attackButtons[i]);
+				if (pp > 0) {
+					attackButton = attackButtons[i];
+					attackIndex = i;
+					console.log(`⚠️ Использую атаку #${i + 1} (резервная)`);
+					break;
+				}
+			}
+		}
+
 		if (attackButton) {
 			// Рандомная задержка от 0.5 до 2 секунд
 			const delay = Math.random() * 1500 + 500;
 
 			setTimeout(() => {
-				console.log('⚔️ Выполняю атаку');
+				console.log(`⚔️ Выполняю атаку #${attackIndex + 1}`);
 				attackButton.click();
 				this.lastActionTime = Date.now();
 			}, delay);
 		} else {
-			console.log('⚠️ Кнопка атаки не найдена внутри .moves');
+			console.log('❌ Все атаки без PP! Нужно срочно лечение!');
+			this.needsHealing = true;
+			this.disableWildPokemonMode();
+			this.saveState();
 		}
+	}
+
+	// Получение PP конкретной кнопки атаки
+	getAttackPP(attackButton) {
+		const moveBox = attackButton.closest('.moveBox');
+		if (!moveBox) return 0;
+
+		const ppElement = moveBox.querySelector('.divMoveParams');
+		if (!ppElement) return 0;
+
+		const ppText = ppElement.textContent || ppElement.innerText;
+		const match = ppText.match(/(\d+)\/\d+/);
+		return match ? parseInt(match[1]) : 0;
 	}
 
 	// ============== РЕЖИМ ПРОКАЧКИ ==============
@@ -1120,6 +1198,157 @@ class PokemonAutoBot {
 		}
 
 		this.saveState();
+	}
+
+	// ============== РЕЖИМ ГРИНДА ==============
+
+	// Запуск режима гринда
+	startGrindMode(targetPokemon, specialAttack) {
+		console.log(
+			`⚔️ Запуск режима гринда: ${targetPokemon} -> ${specialAttack}`
+		);
+		this.isGrindMode = true;
+		this.isRunning = true;
+		this.grindTargetPokemon = targetPokemon;
+		this.grindSpecialAttack = specialAttack;
+		this.currentState = 'grinding';
+
+		// Активируем режим диких покемонов если выключен
+		if (!this.isWildModeActive()) {
+			console.log('🔄 Включаю режим диких покемонов для гринда');
+			this.enableWildPokemonMode();
+		}
+
+		// Сохраняем состояние
+		this.saveState();
+		console.log('✅ Режим гринда активен');
+	}
+
+	// Атака в режиме гринда
+	performGrindAttack() {
+		// Проверяем доступность атак
+		if (!this.areAttacksAvailable()) {
+			console.log('⏳ Атаки заблокированы анимацией, жду...');
+			return;
+		}
+
+		// Получаем имя противника
+		const battleContainer = document.querySelector('#divFightH');
+		if (!battleContainer) return;
+
+		const enemyNameElement = battleContainer.querySelector(
+			'.maincardContainer .title .name'
+		);
+
+		const enemyName = enemyNameElement.textContent.trim();
+		console.log(`🎯 Противник: ${enemyName}`);
+
+		// Проверяем, это целевой покемон или нет
+		const isTargetPokemon = enemyName
+			.toLowerCase()
+			.includes(this.grindTargetPokemon.toLowerCase());
+
+		if (isTargetPokemon) {
+			console.log(
+				`🎯 Это целевой покемон! Использую специальную атаку: ${this.grindSpecialAttack}`
+			);
+
+			// Ищем специальную атаку по названию
+			const movesContainer = document.querySelector('#divFightI .moves');
+			if (!movesContainer) return;
+
+			const attackButtons = movesContainer.querySelectorAll(
+				'.moveBox .divMoveInfo.clickable'
+			);
+			let specialAttackFound = false;
+
+			for (const button of attackButtons) {
+				const attackName = button
+					.querySelector('.divMoveTitle')
+					?.textContent?.trim();
+				if (
+					attackName &&
+					attackName
+						.toLowerCase()
+						.includes(this.grindSpecialAttack.toLowerCase())
+				) {
+					// Проверяем PP специальной атаки
+					const attackPP = this.getAttackPP(button);
+					if (attackPP > 0) {
+						console.log(
+							`⚔️ Атакую специальной атакой: ${attackName} (PP: ${attackPP})`
+						);
+						button.click();
+						this.lastActionTime = Date.now();
+						specialAttackFound = true;
+						break;
+					} else {
+						console.log(`⚠️ Специальная атака ${attackName} не имеет PP!`);
+					}
+				}
+			}
+
+			if (!specialAttackFound) {
+				console.log(
+					'❌ Специальная атака не найдена или нет PP, пытаюсь использовать первую атаку'
+				);
+				// Используем обычную логику атаки
+				this.performStandardAttack();
+			}
+		} else {
+			console.log('🗡️ Обычный покемон, использую первую атаку');
+			// Используем обычную логику атаки
+			this.performStandardAttack();
+		}
+	}
+
+	// Стандартная атака (для обычных покемонов в режиме гринда и обычном режиме)
+	performStandardAttack() {
+		const movesContainer = document.querySelector('#divFightI .moves');
+		if (!movesContainer) return;
+
+		const attackButtons = movesContainer.querySelectorAll(
+			'.moveBox .divMoveInfo.clickable'
+		);
+		if (attackButtons.length === 0) return;
+
+		// Пытаемся использовать первую атаку
+		const firstAttack = attackButtons[0];
+		const firstAttackPP = this.getAttackPP(firstAttack);
+
+		if (firstAttackPP > 0) {
+			const attackName =
+				firstAttack.querySelector('.divMoveTitle')?.textContent?.trim() ||
+				'Атака 1';
+			console.log(
+				`🗡️ Атакую первой атакой: ${attackName} (PP: ${firstAttackPP})`
+			);
+			firstAttack.click();
+			this.lastActionTime = Date.now();
+		} else {
+			// Если первая атака без PP, пытаемся найти любую доступную
+			let attackUsed = false;
+			for (const button of attackButtons) {
+				const attackPP = this.getAttackPP(button);
+				if (attackPP > 0) {
+					const attackName =
+						button.querySelector('.divMoveTitle')?.textContent?.trim() ||
+						'Атака';
+					console.log(
+						`🗡️ Атакую запасной атакой: ${attackName} (PP: ${attackPP})`
+					);
+					button.click();
+					this.lastActionTime = Date.now();
+					attackUsed = true;
+					break;
+				}
+			}
+
+			if (!attackUsed) {
+				console.log('❌ Все атаки без PP! Нужно лечение');
+				this.needsHealing = true;
+			}
+		}
 	}
 
 	// Атака в режиме прокачки (Замедленная бомба)
@@ -1615,6 +1844,9 @@ class PokemonAutoBot {
 		this.destination = null;
 		this.isPumpMode = false; // Сбрасываем режим прокачки
 		this.pumpPokemonName = '';
+		this.isGrindMode = false; // Сбрасываем режим гринда
+		this.grindTargetPokemon = '';
+		this.grindSpecialAttack = '';
 		this.rainDanceUsed = false; // Сбрасываем флаг использования Танца дождя
 		this.currentBattleId = null;
 		if (this.gameStateInterval) {
@@ -1667,8 +1899,170 @@ class PokemonAutoBot {
 	}
 }
 
+// Класс для замены спрайтов монстров на покемонов
+class SpriteReplacer {
+	constructor() {
+		this.enabled = false;
+		this.pokemonBaseURL =
+			'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+		this.gameImagePattern =
+			/\/\/img\.league17\.ru\/pub\/mnst\/norm\/.*?\/([0-9]+)\.(png|gif)/;
+		this.observer = null;
+		this.processedImages = new Set();
+	}
+
+	// Включение/выключение замены спрайтов
+	updateSettings(enabled) {
+		console.log(
+			`🎨 SpriteReplacer: изменение настроек с ${this.enabled} на ${enabled}`
+		);
+		this.enabled = enabled;
+		if (enabled) {
+			this.startReplacement();
+		} else {
+			this.stopReplacement();
+		}
+	}
+
+	// Запуск замены спрайтов
+	startReplacement() {
+		console.log('🎨 Запуск замены спрайтов монстров на покемонов');
+
+		// Заменяем существующие изображения
+		this.replaceExistingSprites();
+
+		// Запускаем наблюдение за новыми элементами
+		this.startObserver();
+	}
+
+	// Остановка замены спрайтов
+	stopReplacement() {
+		console.log('🎨 Остановка замены спрайтов');
+		if (this.observer) {
+			this.observer.disconnect();
+			this.observer = null;
+		}
+		this.processedImages.clear();
+	}
+
+	// Замена существующих спрайтов на странице
+	replaceExistingSprites() {
+		// Заменяем img элементы
+		const images = document.querySelectorAll(
+			'img[src*="img.league17.ru/pub/mnst/norm"]'
+		);
+		images.forEach(img => this.replaceImgElement(img));
+
+		// Заменяем background-image в style атрибутах
+		const bgElements = document.querySelectorAll(
+			'[style*="img.league17.ru/pub/mnst/norm"]'
+		);
+		bgElements.forEach(el => this.replaceBackgroundImage(el));
+	}
+
+	// Замена img элемента
+	replaceImgElement(img) {
+		const src = img.src;
+		const imageId = `img_${src}`;
+
+		if (this.processedImages.has(imageId)) return;
+		this.processedImages.add(imageId);
+
+		const match = src.match(this.gameImagePattern);
+		if (match) {
+			const pokemonId = match[1];
+			const newSrc = `${this.pokemonBaseURL}${pokemonId}.png`;
+
+			console.log(`🎨 Заменяю изображение монстра #${pokemonId} на покемона`);
+			img.src = newSrc;
+			img.style.imageRendering = 'pixelated'; // Сохраняем пиксельный стиль
+		}
+	}
+
+	// Замена background-image
+	replaceBackgroundImage(element) {
+		const style = element.getAttribute('style');
+		const imageId = `bg_${style}`;
+
+		if (this.processedImages.has(imageId)) return;
+		this.processedImages.add(imageId);
+
+		const match = style.match(this.gameImagePattern);
+		if (match) {
+			const pokemonId = match[1];
+			const newUrl = `${this.pokemonBaseURL}${pokemonId}.png`;
+
+			console.log(`🎨 Заменяю background монстра #${pokemonId} на покемона`);
+			const newStyle = style.replace(this.gameImagePattern, newUrl);
+			element.setAttribute('style', newStyle);
+			element.style.imageRendering = 'pixelated'; // Сохраняем пиксельный стиль
+		}
+	}
+
+	// Запуск наблюдателя за изменениями DOM
+	startObserver() {
+		if (this.observer) return;
+
+		this.observer = new MutationObserver(mutations => {
+			if (!this.enabled) return;
+
+			mutations.forEach(mutation => {
+				mutation.addedNodes.forEach(node => {
+					if (node.nodeType === Node.ELEMENT_NODE) {
+						// Проверяем добавленный элемент
+						if (
+							node.tagName === 'IMG' &&
+							node.src &&
+							node.src.includes('img.league17.ru/pub/mnst/norm')
+						) {
+							this.replaceImgElement(node);
+						}
+
+						if (
+							node.style &&
+							node.style.backgroundImage &&
+							node.style.backgroundImage.includes(
+								'img.league17.ru/pub/mnst/norm'
+							)
+						) {
+							this.replaceBackgroundImage(node);
+						}
+
+						// Проверяем дочерние элементы
+						const childImages =
+							node.querySelectorAll &&
+							node.querySelectorAll(
+								'img[src*="img.league17.ru/pub/mnst/norm"]'
+							);
+						if (childImages) {
+							childImages.forEach(img => this.replaceImgElement(img));
+						}
+
+						const childBgElements =
+							node.querySelectorAll &&
+							node.querySelectorAll('[style*="img.league17.ru/pub/mnst/norm"]');
+						if (childBgElements) {
+							childBgElements.forEach(el => this.replaceBackgroundImage(el));
+						}
+					}
+				});
+			});
+		});
+
+		this.observer.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: ['src', 'style'],
+		});
+	}
+}
+
 // Инициализация бота при загрузке страницы
 const pokemonBot = new PokemonAutoBot();
+
+// Инициализация замены спрайтов
+const spriteReplacer = new SpriteReplacer();
 
 // Сообщения от popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -1681,8 +2075,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 	} else if (request.action === 'startPump') {
 		pokemonBot.startPumpMode(request.pokemonName);
 		sendResponse({ status: 'pump_started' });
+	} else if (request.action === 'startGrind') {
+		pokemonBot.startGrindMode(request.targetPokemon, request.specialAttack);
+		sendResponse({ status: 'grind_started' });
+	} else if (request.action === 'startGrind') {
+		pokemonBot.startGrindMode(request.targetPokemon, request.specialAttack);
+		sendResponse({ status: 'grind_started' });
 	} else if (request.action === 'updateSettings') {
+		console.log('📥 Получены настройки:', request.settings);
+
+		// Обновляем настройки бота
 		pokemonBot.updateSettings(request.settings);
+
+		// Обновляем настройки замены спрайтов
+		if (request.settings.spriteReplacement !== undefined) {
+			console.log(
+				'🎨 Обновляю настройки замены спрайтов:',
+				request.settings.spriteReplacement
+			);
+			spriteReplacer.updateSettings(request.settings.spriteReplacement);
+		}
+
 		sendResponse({ status: 'settings_updated' });
 	} else if (request.action === 'getStatistics') {
 		sendResponse({ statistics: pokemonBot.getStatistics() });
@@ -1701,4 +2114,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // Автозапуск при загрузке страницы (опционально)
 window.addEventListener('load', () => {
 	console.log('Страница загружена, Pokemon Auto Bot готов');
+
+	// Загружаем настройки замены спрайтов
+	chrome.storage.sync.get(['pokemonBotSettings'], result => {
+		if (
+			result.pokemonBotSettings &&
+			result.pokemonBotSettings.spriteReplacement
+		) {
+			spriteReplacer.updateSettings(
+				result.pokemonBotSettings.spriteReplacement
+			);
+		}
+	});
 });

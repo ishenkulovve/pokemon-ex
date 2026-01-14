@@ -170,6 +170,13 @@
 					🎯 Начать качать
 				</button>
 				<button
+					id="startGrindBtn"
+					class="button"
+					style="background-color: #ff5722; color: white"
+				>
+					⚔️ Начать гринд
+				</button>
+				<button
 					id="enableAutoAttack"
 					class="button"
 					style="background-color: #ff9800; color: white; display: none"
@@ -204,11 +211,47 @@
 				</div>
 
 				<div class="setting-row">
+					<span class="setting-label">Заменить монстров на покемонов:</span>
+					<input type="checkbox" id="replaceSprites" />
+				</div>
+
+				<div class="setting-row">
 					<span class="setting-label">Имя покемона для прокачки:</span>
 					<input
 						type="text"
 						id="pumpPokemonName"
 						placeholder="Например: Пилцер"
+						style="
+							width: 120px;
+							padding: 5px;
+							border: 1px solid #ccc;
+							border-radius: 3px;
+						"
+					/>
+				</div>
+
+				<h4 style="margin-top: 20px; color: #ff5722">⚔️ Настройки гринда</h4>
+				<div class="setting-row">
+					<span class="setting-label">Имя покемона для спец. атаки:</span>
+					<input
+						type="text"
+						id="grindTargetPokemon"
+						placeholder="Например: Буллитум"
+						style="
+							width: 120px;
+							padding: 5px;
+							border: 1px solid #ccc;
+							border-radius: 3px;
+						"
+					/>
+				</div>
+
+				<div class="setting-row">
+					<span class="setting-label">Название спец. атаки:</span>
+					<input
+						type="text"
+						id="grindSpecialAttack"
+						placeholder="Например: Родниковая вода"
 						style="
 							width: 120px;
 							padding: 5px;
@@ -319,7 +362,10 @@
 					<strong>Режим прокачки:</strong> Бот использует "Танец дождя" (для
 					изменения погоды), затем "Замедленную бомбу", выбирает указанного
 					покемона для замены и передает ему опыт за победу. Минимум PP
-					учитывает обе атаки - при нехватке любой из них бот идет лечиться.
+					учитывает обе атаки - при нехватке любой из них бот идет лечиться.<br /><br />
+					<strong>Режим гринда:</strong> Бот атакует указанного покемона
+					специальной атакой для получения редких предметов, остальных покемонов
+					- обычной первой атакой. Экономит PP специальной атаки.
 				</small>
 			</div>
 		</div>

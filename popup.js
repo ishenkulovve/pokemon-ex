@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	const startBtn = document.getElementById('startBtn');
 	const stopBtn = document.getElementById('stopBtn');
 	const startPumpBtn = document.getElementById('startPumpBtn');
+	const startGrindBtn = document.getElementById('startGrindBtn');
 	const saveSettingsBtn = document.getElementById('saveSettings');
 	const statusDiv = document.getElementById('status');
 	const refreshStatsBtn = document.getElementById('refreshStats');
@@ -18,6 +19,9 @@ document.addEventListener('DOMContentLoaded', function () {
 	const wildPokemonModeInput = document.getElementById('wildPokemonMode');
 	const healingEnabledInput = document.getElementById('healingEnabled');
 	const pumpPokemonNameInput = document.getElementById('pumpPokemonName');
+	const replaceSpritesInput = document.getElementById('replaceSprites');
+	const grindTargetPokemonInput = document.getElementById('grindTargetPokemon');
+	const grindSpecialAttackInput = document.getElementById('grindSpecialAttack');
 
 	// Вкладки
 	const tabButtons = document.querySelectorAll('.tab-button');
@@ -61,10 +65,18 @@ document.addEventListener('DOMContentLoaded', function () {
 	startBtn.addEventListener('click', startBot);
 	stopBtn.addEventListener('click', stopBot);
 	startPumpBtn.addEventListener('click', startPumpMode);
+	startGrindBtn.addEventListener('click', startGrindMode);
 	saveSettingsBtn.addEventListener('click', saveSettings);
 	refreshStatsBtn.addEventListener('click', loadStatistics);
 	resetStatsBtn.addEventListener('click', resetStatistics);
 	enableAutoAttackBtn.addEventListener('click', enableAutoAttack);
+
+	// Дополнительная проверка что кнопка найдена
+	if (saveSettingsBtn) {
+		console.log('✅ Кнопка сохранения найдена и привязана');
+	} else {
+		console.error('❌ Кнопка сохранения не найдена!');
+	}
 
 	// Навигация
 	goBtn.addEventListener('click', () => {
@@ -160,8 +172,52 @@ document.addEventListener('DOMContentLoaded', function () {
 		});
 	}
 
+	// Запуск режима гринда
+	function startGrindMode() {
+		const grindTargetPokemon = grindTargetPokemonInput.value.trim();
+		const grindSpecialAttack = grindSpecialAttackInput.value.trim();
+
+		if (!grindTargetPokemon) {
+			alert('Пожалуйста, введите имя покемона для специальной атаки');
+			return;
+		}
+
+		if (!grindSpecialAttack) {
+			alert('Пожалуйста, введите название специальной атаки');
+			return;
+		}
+
+		chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+			chrome.tabs.sendMessage(
+				tabs[0].id,
+				{
+					action: 'startGrind',
+					targetPokemon: grindTargetPokemon,
+					specialAttack: grindSpecialAttack,
+				},
+				function (response) {
+					if (response && response.status === 'grind_started') {
+						isRunning = true;
+						updateStatus();
+						// Показываем визуальный фидбек
+						const originalText = startGrindBtn.textContent;
+						startGrindBtn.textContent = '⚔️ Гриндю...';
+						startGrindBtn.disabled = true;
+
+						setTimeout(() => {
+							startGrindBtn.textContent = originalText;
+							startGrindBtn.disabled = false;
+						}, 2000);
+					}
+				}
+			);
+		});
+	}
+
 	// Сохранение настроек
 	function saveSettings() {
+		console.log('🔄 Начало сохранения настроек...');
+
 		const settings = {
 			minPP: parseInt(minPPInput.value),
 			minHP: parseInt(minHPInput.value),
@@ -169,18 +225,41 @@ document.addEventListener('DOMContentLoaded', function () {
 			wildPokemonMode: wildPokemonModeInput.checked,
 			healingEnabled: healingEnabledInput.checked,
 			pumpPokemonName: pumpPokemonNameInput.value.trim(),
+			spriteReplacement: replaceSpritesInput.checked,
+			grindTargetPokemon: grindTargetPokemonInput.value.trim(),
+			grindSpecialAttack: grindSpecialAttackInput.value.trim(),
 		};
+
+		console.log('📋 Настройки для сохранения:', settings);
 
 		// Сохранение в локальное хранилище
 		chrome.storage.sync.set({ pokemonBotSettings: settings }, function () {
-			console.log('Настройки сохранены');
+			console.log('💾 Настройки сохранены в хранилище');
 
 			// Отправка настроек в content script
 			chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-				chrome.tabs.sendMessage(tabs[0].id, {
-					action: 'updateSettings',
-					settings: settings,
-				});
+				if (tabs && tabs[0]) {
+					console.log('📤 Отправляю настройки в content script...');
+					chrome.tabs.sendMessage(
+						tabs[0].id,
+						{
+							action: 'updateSettings',
+							settings: settings,
+						},
+						function (response) {
+							if (chrome.runtime.lastError) {
+								console.error(
+									'❌ Ошибка отправки сообщения:',
+									chrome.runtime.lastError
+								);
+							} else {
+								console.log('✅ Настройки отправлены, ответ:', response);
+							}
+						}
+					);
+				} else {
+					console.error('❌ Не найдена активная вкладка');
+				}
 			});
 
 			// Показываем уведомление о сохранении
@@ -206,6 +285,9 @@ document.addEventListener('DOMContentLoaded', function () {
 				wildPokemonModeInput.checked = settings.wildPokemonMode !== false;
 				healingEnabledInput.checked = settings.healingEnabled !== false;
 				pumpPokemonNameInput.value = settings.pumpPokemonName || '';
+				replaceSpritesInput.checked = settings.spriteReplacement || false;
+				grindTargetPokemonInput.value = settings.grindTargetPokemon || '';
+				grindSpecialAttackInput.value = settings.grindSpecialAttack || '';
 			}
 		});
 	}
